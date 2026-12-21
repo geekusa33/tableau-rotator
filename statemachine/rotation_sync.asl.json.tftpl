@@ -1,0 +1,175 @@
+{
+  "Comment": "tableau-rotator: deliver a rotated Secrets Manager version to Tableau connections. Secret values never enter this state machine's input or output.",
+  "StartAt": "ResolveVersion",
+  "States": {
+    "ResolveVersion": {
+      "Type": "Task",
+      "Resource": "${resolve_version_arn}",
+      "ResultPath": "$.ctx",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": ${retry_interval_seconds},
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure"}],
+      "Next": "LoadTargets"
+    },
+    "LoadTargets": {
+      "Type": "Task",
+      "Resource": "${load_targets_arn}",
+      "Parameters": {"ctx.$": "$.ctx"},
+      "ResultPath": "$.plan",
+      "Retry": [
+        {
+          "ErrorEquals": ["TableauRetryableError", "Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": ${retry_interval_seconds},
+          "MaxAttempts": ${retry_max_attempts},
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure"}],
+      "Next": "UpdateConnections"
+    },
+    "UpdateConnections": {
+      "Type": "Map",
+      "ItemsPath": "$.plan.items",
+      "MaxConcurrency": ${max_concurrency},
+      "Parameters": {"ctx.$": "$.ctx", "item.$": "$$.Map.Item.Value"},
+      "Iterator": {
+        "StartAt": "UpdateConnection",
+        "States": {
+          "UpdateConnection": {
+            "Type": "Task",
+            "Resource": "${update_connection_arn}",
+            "Retry": [
+              {
+                "ErrorEquals": ["TableauRetryableError", "Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
+                "IntervalSeconds": ${retry_interval_seconds},
+                "MaxAttempts": ${retry_max_attempts},
+                "BackoffRate": 2
+              }
+            ],
+            "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "RecordFailure"}],
+            "End": true
+          },
+          "RecordFailure": {
+            "Type": "Pass",
+            "Parameters": {"keys.$": "$.item.keys", "ok": false, "error.$": "$.error.Error", "cause.$": "$.error.Cause"},
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.results",
+      "Next": "Summarize"
+    },
+    "Summarize": {
+      "Type": "Task",
+      "Resource": "${summarize_arn}",
+      "Parameters": {"ctx.$": "$.ctx", "plan.$": "$.plan", "results.$": "$.results"},
+      "ResultPath": "$.summary",
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure"}],
+      "Next": "CheckResults"
+    },
+    "CheckResults": {
+      "Type": "Choice",
+      "Choices": [
+        {"Variable": "$.summary.failed", "NumericGreaterThan": 0, "Next": "NotifyPartial"},
+        {"Variable": "$.summary.refresh_count", "NumericGreaterThan": 0, "Next": "StartRefresh"}
+      ],
+      "Default": "NotifyDelivered"
+    },
+    "StartRefresh": {
+      "Type": "Task",
+      "Resource": "${start_refresh_arn}",
+      "Parameters": {"ctx.$": "$.ctx", "targets.$": "$.summary.refresh_targets", "summary_message.$": "$.summary.message", "max_polls": ${refresh_max_polls}},
+      "ResultPath": "$.refresh",
+      "Retry": [
+        {"ErrorEquals": ["TableauRetryableError"], "IntervalSeconds": ${retry_interval_seconds}, "MaxAttempts": ${retry_max_attempts}, "BackoffRate": 2}
+      ],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure"}],
+      "Next": "RefreshDone"
+    },
+    "WaitForRefresh": {
+      "Type": "Wait",
+      "Seconds": ${refresh_poll_seconds},
+      "Next": "PollRefresh"
+    },
+    "PollRefresh": {
+      "Type": "Task",
+      "Resource": "${poll_refresh_arn}",
+      "Parameters": {"ctx.$": "$.ctx", "refresh.$": "$.refresh"},
+      "ResultPath": "$.refresh",
+      "Retry": [
+        {"ErrorEquals": ["TableauRetryableError"], "IntervalSeconds": ${retry_interval_seconds}, "MaxAttempts": ${retry_max_attempts}, "BackoffRate": 2}
+      ],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "NotifyFailure"}],
+      "Next": "RefreshDone"
+    },
+    "RefreshDone": {
+      "Type": "Choice",
+      "Choices": [
+        {"Variable": "$.refresh.done", "BooleanEquals": false, "Next": "WaitForRefresh"},
+        {"Variable": "$.refresh.failed", "NumericGreaterThan": 0, "Next": "NotifyRefreshFailed"}
+      ],
+      "Default": "NotifyRefreshed"
+    },
+    "NotifyDelivered": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {"TopicArn": "${topic_arn}", "Subject.$": "$.summary.subject", "Message.$": "$.summary.message"},
+      "ResultPath": null,
+      "Next": "Delivered"
+    },
+    "NotifyRefreshed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {"TopicArn": "${topic_arn}", "Subject": "tableau-rotator: delivered and refreshed", "Message.$": "$.refresh.message"},
+      "ResultPath": null,
+      "Next": "Delivered"
+    },
+    "Delivered": {"Type": "Succeed"},
+    "NotifyPartial": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {"TopicArn": "${topic_arn}", "Subject.$": "$.summary.subject", "Message.$": "$.summary.message"},
+      "ResultPath": null,
+      "Next": "PartialDelivery"
+    },
+    "PartialDelivery": {
+      "Type": "Fail",
+      "Error": "PartialDelivery",
+      "Cause": "Some Tableau connections were not updated; see the summary in the execution output and the SNS message."
+    },
+    "NotifyRefreshFailed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {"TopicArn": "${topic_arn}", "Subject": "tableau-rotator: extract refresh failed", "Message.$": "$.refresh.message"},
+      "ResultPath": null,
+      "Next": "RefreshFailed"
+    },
+    "RefreshFailed": {
+      "Type": "Fail",
+      "Error": "RefreshFailed",
+      "Cause": "Connections were updated but at least one extract refresh failed."
+    },
+    "NotifyFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn": "${topic_arn}",
+        "Subject": "tableau-rotator: execution failed",
+        "Message.$": "States.Format('tableau-rotator stopped before updating every connection. Error: {}. Cause: {}', $.error.Error, $.error.Cause)"
+      },
+      "ResultPath": null,
+      "Next": "ExecutionFailed"
+    },
+    "ExecutionFailed": {
+      "Type": "Fail",
+      "Error": "RotationSyncFailed",
+      "Cause": "See the previous state's error and the SNS message."
+    }
+  }
+}

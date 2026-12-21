@@ -1,0 +1,22 @@
+[
+  {
+    "name": "snowflake-svc-tableau",
+    "pat_secret_arn": "arn:aws:secretsmanager:us-east-1:111122223333:secret:example/tableau/rotator-pat-AbCdEf",
+    "aws": {"secret_id": "arn:aws:secretsmanager:us-east-1:111122223333:secret:example/snowflake/svc_tableau-AbCdEf"},
+    "credential": {"type": "password", "format": "json", "password_key": "password", "username_key": "username"},
+    "tableau": {
+      "server_url": "https://example-pod.online.tableau.com",
+      "site_content_url": "examplesite",
+      "expected_site_id": "00000000-0000-4000-8000-000000000000",
+      "api_version": "3.22",
+      "expected_connection_count": 4,
+      "match": {
+        "connection_type": "snowflake",
+        "server_address": "example-account.snowflakecomputing.com",
+        "usernames": ["SVC_TABLEAU"]
+      },
+      "verify": {"refresh_extracts": true},
+      "update_mode": "single"
+    }
+  }
+]

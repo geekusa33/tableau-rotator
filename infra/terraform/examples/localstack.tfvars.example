@@ -1,0 +1,12 @@
+# LocalStack only (used by `make e2e`). Never point this at a real account.
+name_prefix             = "tableau-rotator"
+aws_region              = "us-east-1"
+aws_endpoint_url        = "http://localhost:4566"
+lambda_aws_endpoint_url = null # LocalStack sets AWS_ENDPOINT_URL inside Lambda containers
+# The dummy Tableau runs on your laptop; Lambda containers reach it through the Docker host.
+tableau_base_url_override = "http://host.docker.internal:8090"
+retry_interval_seconds    = 1
+retry_max_attempts        = 2
+refresh_poll_seconds      = 2
+refresh_max_polls         = 20
+# destinations is written by e2e/run_localstack.py once the secrets exist (their ARNs carry random suffixes).

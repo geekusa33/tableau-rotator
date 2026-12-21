@@ -1,0 +1,12 @@
+# LocalStack for `make e2e`. Local testing only.
+services:
+  localstack:
+    image: localstack/localstack:4
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      - SERVICES=secretsmanager,lambda,stepfunctions,events,sns,sqs,iam,sts,logs,kms
+      - LAMBDA_DOCKER_FLAGS=--add-host=host.docker.internal:host-gateway
+      - DEBUG=0
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"

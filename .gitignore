@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local state and real configs (never commit these)
+.tableau-rotator/
+*.local.json
+configs/
+*.p8
+*.pem
+.env
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!examples/*.tfvars.example
+
+# Build artifacts and OS/editor files
+*.zip
+.DS_Store
+.idea/
+.vscode/
+crash.log

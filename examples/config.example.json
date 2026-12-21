@@ -1,0 +1,46 @@
+{
+  "name": "snowflake-svc-tableau-prod",
+  "state_dir": "~/.local/state/tableau-rotator",
+  "aws": {
+    "secret_id": "arn:aws:secretsmanager:us-east-1:111122223333:secret:example/snowflake/svc_tableau-AbCdEf",
+    "region": "us-east-1",
+    "timeout_seconds": 900,
+    "poll_interval_seconds": 10
+  },
+  "credential": {
+    "type": "password",
+    "format": "json",
+    "password_key": "password",
+    "username_key": "username"
+  },
+  "tableau": {
+    "server_url": "https://example-pod.online.tableau.com",
+    "site_content_url": "examplesite",
+    "expected_site_id": "00000000-0000-4000-8000-000000000000",
+    "api_version": "3.22",
+    "auth": {
+      "pat_name_env": "TABLEAU_PAT_NAME",
+      "pat_secret_env": "TABLEAU_PAT_SECRET",
+      "read_pat_name_env": "TABLEAU_READ_PAT_NAME",
+      "read_pat_secret_env": "TABLEAU_READ_PAT_SECRET"
+    },
+    "match": {
+      "connection_type": "snowflake",
+      "server_address": "example-account.snowflakecomputing.com",
+      "usernames": [
+        "SVC_TABLEAU"
+      ]
+    },
+    "content_types": [
+      "datasource",
+      "workbook"
+    ],
+    "expected_connection_count": 4,
+    "verify": {
+      "refresh_extracts": false,
+      "timeout_seconds": 1800,
+      "poll_interval_seconds": 15
+    },
+    "update_mode": "single"
+  }
+}

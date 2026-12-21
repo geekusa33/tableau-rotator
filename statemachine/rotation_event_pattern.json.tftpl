@@ -1,0 +1,11 @@
+{
+  "source": ["aws.secretsmanager"],
+  "detail-type": ["AWS Service Event via CloudTrail"],
+  "detail": {
+    "eventSource": ["secretsmanager.amazonaws.com"],
+    "eventName": ["RotationSucceeded"],
+    "additionalEventData": {
+      "SecretId": ${secret_arns_json}
+    }
+  }
+}

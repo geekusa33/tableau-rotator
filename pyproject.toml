@@ -1,0 +1,85 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tableau-rotator"
+dynamic = ["version"]
+description = "Rotate a credential in AWS Secrets Manager and push the new value to Tableau Cloud / Server connections."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Andrew Kalik" }]
+keywords = ["tableau", "aws", "secrets-manager", "credential-rotation", "snowflake"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: System Administrators",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: System :: Systems Administration",
+]
+dependencies = [
+  "boto3>=1.28",
+  "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "responses>=0.25",
+  "moto[server,secretsmanager,stepfunctions,sns,sqs,events]>=5.1",
+  "ruff>=0.5",
+  "build>=1.2",
+]
+
+[project.scripts]
+tableau-rotator = "tableau_rotator.cli:main"
+
+[project.urls]
+Documentation = "https://github.com/geekusa33/tableau-rotator#readme"
+Issues = "https://github.com/geekusa33/tableau-rotator/issues"
+
+[tool.hatch.version]
+path = "src/tableau_rotator/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tableau_rotator"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["infra/terraform/.terraform", "infra/terraform/*.tfstate*"]
+include = ["src", "tests", "examples", "docs", "infra", "statemachine", "e2e", "tools", "scripts", "Makefile",
+           "README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md",
+           "CHANGELOG.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+extend-exclude = ["build", "infra/terraform/.terraform"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF"]
+ignore = ["S101", "S105", "S106", "S311", "RUF001", "RUF002"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "N802", "N803"]
+"e2e/**" = ["S"]
+"tools/fake_tableau/**" = ["N802", "S104"]
+"src/tableau_rotator/fakes.py" = ["N802", "N803"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["tableau_rotator", "e2e", "tools"]
+known-local-folder = ["conftest"]
